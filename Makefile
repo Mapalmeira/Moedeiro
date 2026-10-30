@@ -47,6 +47,8 @@ clean-manifest: check-tag
 
 build: check-tag frontend-build clean-manifest
 	$(PODMAN) build \
+		--pull=always \
+		--no-cache \
 		--file Containerfile \
 		--platform $(PLATFORMS) \
 		--manifest $(IMAGE):$(TAG) \

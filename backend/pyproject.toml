@@ -11,7 +11,7 @@ dependencies = [
     "cryptography==50.0.1",
     "fastapi==0.141.1",
     "limits==5.8.0",
-    "pydantic==2.13.5",
+    "pydantic==2.14.2",
     "uvicorn==0.52.4",
 ]
 
