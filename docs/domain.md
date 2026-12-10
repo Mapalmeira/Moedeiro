@@ -40,7 +40,7 @@
 
   * `TRANSACTION` has one non-zero main movement and represents a simple income (positive value) or expense (negative value). An expense may contain one additional negative fee movement on the same account, identified by special type `FEE`.
   * `SHOPPING_LIST` has one or more negative movements from a single account, allowing a purchase to be itemized across categories. It supports up to 300 movements.
-  * `ACCOUNT_TRANSFER` has a negative movement from one account and a positive movement into another account; the accounts must differ. It may contain one additional negative fee movement on the destination account, identified by special type `FEE`.
+  * `ACCOUNT_TRANSFER` has a negative movement from one account and a positive movement into another account; the accounts must differ. It may contain one additional negative fee movement, identified by special type `FEE`, charged to either the source or the destination account. API clients choose the account with the fee `side` (`SOURCE` or `DESTINATION`), which defaults to `DESTINATION`.
 
 * **Financial movement** is the accounting entry within an event. It links one account and one category, and contains a non-zero signed `value`, a positive `quantity`, an optional item name, and an optional `special_type`. Its economic impact is `value × quantity`.
 
