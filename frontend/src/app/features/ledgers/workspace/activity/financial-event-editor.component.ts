@@ -161,8 +161,12 @@ export class FinancialEventEditorComponent {
   }
 
   setControlValue(name: 'account_uuid' | 'category_uuid' | 'source_account_uuid' | 'destination_account_uuid' | 'fee_category_uuid', value: string): void {
+    const previousValue = this.form.controls[name].value;
     this.form.controls[name].setValue(value);
     this.form.controls[name].markAsDirty();
+    if (name === 'account_uuid' || name === 'source_account_uuid' || name === 'destination_account_uuid') {
+      this.clearAmountsOnCurrencyChange(name, previousValue, value);
+    }
   }
 
   setMovementCategory(index: number, value: string): void {
@@ -312,6 +316,22 @@ export class FinancialEventEditorComponent {
       destination_value: destinationAmount,
       fee,
     };
+  }
+
+  /**
+   * Amounts are kept as text in the selected account's currency. A text typed for one currency may be invalid or mean
+   * a different value in another, so amounts tied to an account are cleared when that account's currency changes.
+   */
+  private clearAmountsOnCurrencyChange(name: 'account_uuid' | 'source_account_uuid' | 'destination_account_uuid', previousAccountUuid: string, nextAccountUuid: string): void {
+    if (this.accountCurrency(previousAccountUuid)?.uuid === this.accountCurrency(nextAccountUuid)?.uuid) return;
+    if (name === 'account_uuid') {
+      this.form.patchValue({ amount: '', fee_amount: '' });
+      this.movements.controls.forEach(movement => movement.controls.amount.setValue(''));
+    } else if (name === 'source_account_uuid') {
+      this.form.patchValue({ source_amount: '' });
+    } else {
+      this.form.patchValue({ destination_amount: '', fee_amount: '' });
+    }
   }
 
   private invalidAmount(): null {

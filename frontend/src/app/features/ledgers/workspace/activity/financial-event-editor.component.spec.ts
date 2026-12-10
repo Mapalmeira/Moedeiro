@@ -10,9 +10,11 @@ import { FinancialEventsService } from '../../../../core/ledgers/financial-event
 import { FinancialEventEditorComponent } from './financial-event-editor.component';
 
 const currency: LedgerCurrency = { uuid: 'brl', name: 'Real', prefix: 'R$ ', suffix: null, decimal_places: 2, icon: 'lucide:Coins', color_code: '#21E683' };
+const foreignCurrency: LedgerCurrency = { uuid: 'jpy', name: 'Yen', prefix: '¥ ', suffix: null, decimal_places: 0, icon: 'lucide:Coins', color_code: '#FF6B6B' };
 const accounts: LedgerAccount[] = [
   { uuid: 'source', name: 'Source', note: null, currency_uuid: currency.uuid, icon: 'lucide:Wallet', color_code: '#21E683' },
   { uuid: 'destination', name: 'Destination', note: null, currency_uuid: currency.uuid, icon: 'lucide:Wallet', color_code: '#488DFC' },
+  { uuid: 'foreign', name: 'Foreign', note: null, currency_uuid: foreignCurrency.uuid, icon: 'lucide:Wallet', color_code: '#FF6B6B' },
 ];
 const categories: LedgerCategory[] = [
   { uuid: 'root', name: 'Casa', icon: 'lucide:House', color_code: '#21E683', parent_uuid: null },
@@ -38,7 +40,7 @@ describe('FinancialEventEditorComponent', () => {
     fixture.componentRef.setInput('ledgerUuid', 'ledger');
     fixture.componentRef.setInput('type', 'TRANSACTION');
     fixture.componentRef.setInput('accounts', accounts);
-    fixture.componentRef.setInput('currencies', [currency]);
+    fixture.componentRef.setInput('currencies', [currency, foreignCurrency]);
     fixture.componentRef.setInput('categories', categories);
     fixture.detectChanges();
   });
@@ -127,5 +129,57 @@ describe('FinancialEventEditorComponent', () => {
       type: 'ACCOUNT_TRANSFER', source_account_uuid: 'source', source_value: -2500,
       destination_account_uuid: 'destination', destination_value: 2500, source_category_uuid: 'child', destination_category_uuid: 'child', fee: null,
     }));
+  });
+
+  it('clears the transaction amount and fee when the account currency changes', () => {
+    const component = fixture.componentInstance;
+    component.form.patchValue({ account_uuid: 'source', amount: '12.34', fee_enabled: true, fee_amount: '1.25' });
+
+    component.setControlValue('account_uuid', 'foreign');
+
+    expect(component.form.getRawValue()).toEqual(expect.objectContaining({ amount: '', fee_amount: '' }));
+  });
+
+  it('keeps the transaction amount when the new account has the same currency', () => {
+    const component = fixture.componentInstance;
+    component.form.patchValue({ account_uuid: 'source', amount: '12.34' });
+
+    component.setControlValue('account_uuid', 'destination');
+
+    expect(component.form.controls.amount.value).toBe('12.34');
+  });
+
+  it('clears shopping list amounts when the account currency changes', () => {
+    fixture.componentRef.setInput('type', 'SHOPPING_LIST');
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.form.controls.account_uuid.setValue('source');
+    component.setMovementAmount(0, '3.50');
+
+    component.setControlValue('account_uuid', 'foreign');
+
+    expect(component.movements.at(0).controls.amount.value).toBe('');
+  });
+
+  it('clears only the source amount when the source currency changes', () => {
+    fixture.componentRef.setInput('type', 'ACCOUNT_TRANSFER');
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.form.patchValue({ source_account_uuid: 'source', destination_account_uuid: 'destination', source_amount: '25.00', destination_amount: '25.00', fee_amount: '1.00' });
+
+    component.setControlValue('source_account_uuid', 'foreign');
+
+    expect(component.form.getRawValue()).toEqual(expect.objectContaining({ source_amount: '', destination_amount: '25.00', fee_amount: '1.00' }));
+  });
+
+  it('clears the destination amount and fee when the destination currency changes', () => {
+    fixture.componentRef.setInput('type', 'ACCOUNT_TRANSFER');
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.form.patchValue({ source_account_uuid: 'source', destination_account_uuid: 'destination', source_amount: '25.00', destination_amount: '25.00', fee_amount: '1.00' });
+
+    component.setControlValue('destination_account_uuid', 'foreign');
+
+    expect(component.form.getRawValue()).toEqual(expect.objectContaining({ source_amount: '25.00', destination_amount: '', fee_amount: '' }));
   });
 });
