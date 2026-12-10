@@ -183,20 +183,18 @@
                 <span>{{ i18n.t('activity.addFee') }}</span>
               </button>
               @if (form.controls.fee_enabled.value) {
-                @if (type() === 'ACCOUNT_TRANSFER') {
-                  <div class="field">
-                    <span>{{ i18n.t('activity.feeSide') }}</span>
-                    <div class="ui-toggle-group" role="group" [attr.aria-label]="i18n.t('activity.feeSide')">
-                      <button type="button" class="ui-press-toggle" [attr.aria-pressed]="form.controls.fee_side.value === 'SOURCE'" (click)="setFeeSide('SOURCE')">
-                        {{ i18n.t('activity.feeSideSource') }}
-                      </button>
-                      <button type="button" class="ui-press-toggle" [attr.aria-pressed]="form.controls.fee_side.value === 'DESTINATION'" (click)="setFeeSide('DESTINATION')">
-                        {{ i18n.t('activity.feeSideDestination') }}
-                      </button>
-                    </div>
-                  </div>
-                }
                 <div class="two-column-fields">
+                  @if (type() === 'ACCOUNT_TRANSFER') {
+                    <section class="field" aria-labelledby="event-fee-side-label">
+                      <span id="event-fee-side-label">{{ i18n.t('activity.feeSide') }}</span>
+                      <div class="fee-side-switch" role="group" [attr.aria-label]="i18n.t('activity.feeSide')">
+                        <button type="button" class="ui-choice" [class.ui-choice--selected]="form.controls.fee_side.value === 'SOURCE'"
+                          [attr.aria-pressed]="form.controls.fee_side.value === 'SOURCE'" (click)="setFeeSide('SOURCE')">{{ i18n.t('activity.feeSideSource') }}</button>
+                        <button type="button" class="ui-choice" [class.ui-choice--selected]="form.controls.fee_side.value === 'DESTINATION'"
+                          [attr.aria-pressed]="form.controls.fee_side.value === 'DESTINATION'" (click)="setFeeSide('DESTINATION')">{{ i18n.t('activity.feeSideDestination') }}</button>
+                      </div>
+                    </section>
+                  }
                   <label class="field">
                     <span>{{ i18n.t('activity.feeAmount') }} <span class="required-mark" aria-hidden="true">*</span></span>
                     <app-currency-amount-input
@@ -204,7 +202,7 @@
                       [value]="form.controls.fee_amount.value" [ariaLabel]="i18n.t('activity.feeAmount')" [required]="true"
                       (valueChange)="setAmountControl('fee_amount', $event)" />
                   </label>
-                  <label class="field">
+                  <label class="field" [class.fee-category--wide]="type() === 'ACCOUNT_TRANSFER'">
                     <span>{{ i18n.t('activity.feeCategory') }} <span class="required-mark" aria-hidden="true">*</span></span>
                     <app-entity-search-select [options]="categoryOptions()" [value]="form.controls.fee_category_uuid.value"
                       [ariaLabel]="i18n.t('activity.feeCategory')" [searchPlaceholder]="i18n.t('activity.searchCategory')"

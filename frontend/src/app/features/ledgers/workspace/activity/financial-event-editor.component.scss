@@ -6,8 +6,8 @@
 .event-editor__actions-spacer { flex: 1 1 auto; }
 .date-time-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--form-gap); }
 .two-column-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--form-gap); align-items: end; }
-.direction-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.direction-switch .ui-choice { width: 100%; min-width: 0; }
+.direction-switch, .fee-side-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.direction-switch .ui-choice, .fee-side-switch .ui-choice { width: 100%; min-width: 0; }
 .direction-switch .ui-choice--selected:first-child { --choice-selected-background: var(--danger-soft); }
 .direction-switch .ui-choice--selected:last-child { --choice-selected-background: var(--green-soft); }
 .shopping-movements {
@@ -36,6 +36,7 @@
 .shopping-movements__add { justify-self: start; min-height: var(--menu-item-height); padding-inline: var(--space-4); color: var(--text); }
 .event-fee-toggle { min-width: 0; min-height: var(--control-height); justify-self: start; align-self: start; padding-inline: var(--space-4); }
 .transfer-amount-fields { align-items: start; }
+.fee-category--wide { grid-column: 1 / -1; }
 
 @media (max-width: 640px) {
   .event-editor__body { padding: var(--space-4); }
