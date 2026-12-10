@@ -7,7 +7,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from app.application.ledger.exceptions import AccountNotFoundError, CategoryNotFoundError, CurrencyNotFoundError, FinancialEventLimitReachedError, FinancialEventNotFoundError, FinancialEventTypeMismatchError, FinancialMovementNotFoundError, InvalidFinancialEventError, InvalidFinancialEventStructureError
-from app.application.ledger.use_cases.financial_event import FinancialEventFee, ShoppingListMovementInput, _simple_movements, _transfer_movements, count_financial_events, create_account_transfer_financial_event, create_shopping_list_financial_event, create_simple_financial_event, delete_financial_event, get_financial_event, list_financial_events_after, update_account_transfer_financial_event, update_shopping_list_financial_event, update_simple_financial_event
+from app.application.ledger.use_cases.financial_event import AccountTransferFee, FinancialEventFee, ShoppingListMovementInput, _simple_movements, _transfer_movements, count_financial_events, create_account_transfer_financial_event, create_shopping_list_financial_event, create_simple_financial_event, delete_financial_event, get_financial_event, list_financial_events_after, update_account_transfer_financial_event, update_shopping_list_financial_event, update_simple_financial_event
 from app.domain.ledger.model.financial_event import FinancialEvent
 from app.domain.ledger.model.financial_event_filter import FinancialEventFilter
 from app.domain.ledger.model.financial_movement import FinancialMovement
@@ -129,7 +129,7 @@ class FinancialEventUseCasesTest(unittest.TestCase):
             self.destination.uuid,
             self.food.uuid,
             180,
-            FinancialEventFee(self.fee.uuid, -5),
+            AccountTransferFee(self.fee.uuid, -5),
         )
 
         self.assertEqual(event.type, "ACCOUNT_TRANSFER")
@@ -141,12 +141,59 @@ class FinancialEventUseCasesTest(unittest.TestCase):
         self.assertEqual({movement.quantity for movement in event.movements}, {1})
         self.assertEqual([movement.special_type for movement in event.movements].count("FEE"), 1)
 
+    def create_transfer(self, fee: AccountTransferFee | None):
+        return create_account_transfer_financial_event(
+            self.open_ledger, 30, "Exchange", self.source.uuid, self.transport.uuid, -1000, self.destination.uuid, self.food.uuid, 180, fee
+        )
+
+    def update_transfer(self, event_uuid, source_account_uuid, destination_account_uuid, fee: AccountTransferFee | None):
+        return update_account_transfer_financial_event(
+            self.open_ledger, event_uuid, 31, "Exchange", source_account_uuid, self.transport.uuid, -1000, destination_account_uuid, self.food.uuid, 180, fee
+        )
+
+    def test_create_account_transfer_places_a_source_fee_on_the_source_account(self) -> None:
+        event = self.create_transfer(AccountTransferFee(self.fee.uuid, -5, "SOURCE"))
+
+        fee = next(movement for movement in event.movements if movement.special_type == "FEE")
+        self.assertEqual((fee.account_uuid, fee.category_uuid, fee.value), (self.source.uuid, self.fee.uuid, -5))
+        self.assertEqual(get_financial_event(self.open_ledger, event.uuid), event)
+
+    def test_account_transfer_fee_defaults_to_the_destination_account(self) -> None:
+        event = self.create_transfer(AccountTransferFee(self.fee.uuid, -5))
+
+        fee = next(movement for movement in event.movements if movement.special_type == "FEE")
+        self.assertEqual(fee.account_uuid, self.destination.uuid)
+
+    def test_update_transfer_moves_an_existing_fee_to_the_source_account(self) -> None:
+        event = self.create_transfer(AccountTransferFee(self.fee.uuid, -5, "DESTINATION"))
+        original_fee = next(movement for movement in event.movements if movement.special_type == "FEE")
+
+        updated = self.update_transfer(event.uuid, self.source.uuid, self.destination.uuid, AccountTransferFee(self.fee.uuid, -5, "SOURCE"))
+
+        fee = next(movement for movement in updated.movements if movement.special_type == "FEE")
+        self.assertEqual((fee.uuid, fee.account_uuid), (original_fee.uuid, self.source.uuid))
+
+    def test_update_transfer_keeps_a_source_fee_on_the_new_source_account(self) -> None:
+        event = self.create_transfer(AccountTransferFee(self.fee.uuid, -5, "SOURCE"))
+
+        updated = self.update_transfer(event.uuid, self.destination.uuid, self.source.uuid, AccountTransferFee(self.fee.uuid, -5, "SOURCE"))
+
+        fee = next(movement for movement in updated.movements if movement.special_type == "FEE")
+        self.assertEqual(fee.account_uuid, self.destination.uuid)
+
+    def test_update_transfer_removes_a_source_fee(self) -> None:
+        event = self.create_transfer(AccountTransferFee(self.fee.uuid, -5, "SOURCE"))
+
+        updated = self.update_transfer(event.uuid, self.source.uuid, self.destination.uuid, None)
+
+        self.assertEqual([movement.special_type for movement in updated.movements], [None, None])
+
     def test_create_account_transfer_rejects_invalid_accounts_and_signs(self) -> None:
         invalid_values = (
             (self.source.uuid, -100, self.source.uuid, 100, None),
             (self.source.uuid, 100, self.destination.uuid, 100, None),
             (self.source.uuid, -100, self.destination.uuid, -100, None),
-            (self.source.uuid, -100, self.destination.uuid, 100, FinancialEventFee(self.fee.uuid, 5)),
+            (self.source.uuid, -100, self.destination.uuid, 100, AccountTransferFee(self.fee.uuid, 5)),
         )
         for source_account_uuid, source_value, destination_account_uuid, destination_value, fee in invalid_values:
             with self.subTest(source_value=source_value, destination_value=destination_value, fee=fee):
@@ -318,7 +365,7 @@ class FinancialEventUseCasesTest(unittest.TestCase):
             self.source.uuid,
             self.transport.uuid,
             190,
-            FinancialEventFee(self.fee.uuid, -4),
+            AccountTransferFee(self.fee.uuid, -4),
         )
 
         self.assertEqual(len(with_fee.movements), 3)
@@ -338,7 +385,7 @@ class FinancialEventUseCasesTest(unittest.TestCase):
             self.source.uuid,
             self.transport.uuid,
             190,
-            FinancialEventFee(self.transport.uuid, -7),
+            AccountTransferFee(self.transport.uuid, -7),
         )
 
         self.assertIn((fee.uuid, self.source.uuid, self.transport.uuid, -7), {(movement.uuid, movement.account_uuid, movement.category_uuid, movement.value) for movement in changed_fee.movements})
@@ -494,7 +541,7 @@ class FinancialEventUseCasesTest(unittest.TestCase):
             lambda: update_account_transfer_financial_event(self.open_ledger, event.uuid, 20, "Changed", self.source.uuid, self.food.uuid, -10, self.source.uuid, self.transport.uuid, 10, None),
             lambda: update_account_transfer_financial_event(self.open_ledger, event.uuid, 20, "Changed", self.source.uuid, self.food.uuid, 0, self.destination.uuid, self.transport.uuid, 10, None),
             lambda: update_account_transfer_financial_event(self.open_ledger, event.uuid, 20, "Changed", self.source.uuid, self.food.uuid, -10, self.destination.uuid, self.transport.uuid, 0, None),
-            lambda: update_account_transfer_financial_event(self.open_ledger, event.uuid, 20, "Changed", self.source.uuid, self.food.uuid, -10, self.destination.uuid, self.transport.uuid, 10, FinancialEventFee(self.fee.uuid, 1)),
+            lambda: update_account_transfer_financial_event(self.open_ledger, event.uuid, 20, "Changed", self.source.uuid, self.food.uuid, -10, self.destination.uuid, self.transport.uuid, 10, AccountTransferFee(self.fee.uuid, 1)),
         )
         for update in invalid_updates:
             with self.subTest(update=update), self.assertRaises(InvalidFinancialEventError):
@@ -524,6 +571,28 @@ class FinancialEventUseCasesTest(unittest.TestCase):
         for event in invalid_transfer_events:
             with self.subTest(event=event), self.assertRaises(InvalidFinancialEventStructureError):
                 _transfer_movements(event)
+
+    def test_transfer_structure_guard_accepts_a_fee_on_the_source_account(self) -> None:
+        event_uuid = uuid4()
+        source = FinancialMovement(uuid=uuid4(), financial_event_uuid=event_uuid, account_uuid=self.source.uuid, category_uuid=self.food.uuid, value=-10)
+        destination = FinancialMovement(uuid=uuid4(), financial_event_uuid=event_uuid, account_uuid=self.destination.uuid, category_uuid=self.food.uuid, value=10)
+        fee = FinancialMovement(uuid=uuid4(), financial_event_uuid=event_uuid, account_uuid=self.source.uuid, category_uuid=self.fee.uuid, value=-1, special_type="FEE")
+        event = FinancialEvent(uuid=event_uuid, occurred_at=10, description="Transfer", type="ACCOUNT_TRANSFER", movements=[source, destination, fee])
+
+        self.assertEqual(_transfer_movements(event), (source, destination, fee))
+
+    def test_transfer_structure_guard_rejects_a_fee_outside_the_transfer_accounts(self) -> None:
+        with self.open_ledger() as unit_of_work:
+            other = unit_of_work.account_repository.create("Other", None, self.real.uuid, "lucide:Wallet", b"\x80\x90\xa0")
+            unit_of_work.commit()
+        event_uuid = uuid4()
+        source = FinancialMovement(uuid=uuid4(), financial_event_uuid=event_uuid, account_uuid=self.source.uuid, category_uuid=self.food.uuid, value=-10)
+        destination = FinancialMovement(uuid=uuid4(), financial_event_uuid=event_uuid, account_uuid=self.destination.uuid, category_uuid=self.food.uuid, value=10)
+        fee = FinancialMovement(uuid=uuid4(), financial_event_uuid=event_uuid, account_uuid=other.uuid, category_uuid=self.fee.uuid, value=-1, special_type="FEE")
+        event = FinancialEvent(uuid=event_uuid, occurred_at=10, description="Transfer", type="ACCOUNT_TRANSFER", movements=[source, destination, fee])
+
+        with self.assertRaises(InvalidFinancialEventStructureError):
+            _transfer_movements(event)
 
     def test_delete_removes_the_event_and_its_movements(self) -> None:
         event = self.create_simple()

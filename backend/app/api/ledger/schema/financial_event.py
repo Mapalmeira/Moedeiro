@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
 from typing_extensions import Self
 
-from app.domain.ledger.model.financial_event import MAX_SHOPPING_LIST_MOVEMENTS, FinancialEvent, FinancialEventDescription, FinancialEventType
+from app.domain.ledger.model.financial_event import MAX_SHOPPING_LIST_MOVEMENTS, AccountTransferFeeSide, FinancialEvent, FinancialEventDescription, FinancialEventType
 from app.domain.ledger.model.financial_movement import FinancialMovement, FinancialMovementItemName, FinancialMovementQuantity, FinancialMovementSpecialType
 
 
@@ -15,6 +15,10 @@ IncomeValue = Annotated[int, Field(gt=0)]
 class FinancialEventFeeRequest(BaseModel):
     category_uuid: UUID
     value: ExpenseValue
+
+
+class AccountTransferFeeRequest(FinancialEventFeeRequest):
+    side: AccountTransferFeeSide = "DESTINATION"
 
 
 class SimpleFinancialEventRequest(BaseModel):
@@ -61,7 +65,7 @@ class AccountTransferFinancialEventRequest(BaseModel):
     destination_account_uuid: UUID
     destination_category_uuid: UUID
     destination_value: IncomeValue
-    fee: FinancialEventFeeRequest | None = None
+    fee: AccountTransferFeeRequest | None = None
 
 
 CreateFinancialEventRequest = Annotated[SimpleFinancialEventRequest | ShoppingListFinancialEventRequest | AccountTransferFinancialEventRequest, Field(discriminator="type")]

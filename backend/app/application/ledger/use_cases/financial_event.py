@@ -5,7 +5,7 @@ from uuid import UUID
 from app.application.ledger.exceptions import AccountNotFoundError, CategoryNotFoundError, CurrencyNotFoundError, FinancialEventLimitReachedError, FinancialEventNotFoundError, FinancialEventTypeMismatchError, FinancialMovementNotFoundError, InvalidFinancialEventError, InvalidFinancialEventStructureError
 from app.application.ledger.unit_of_work import LedgerUnitOfWork
 from app.domain.ledger.limits import MAXIMUM_FINANCIAL_EVENTS
-from app.domain.ledger.model.financial_event import MAX_SHOPPING_LIST_MOVEMENTS, FinancialEvent, FinancialEventDescription, FinancialEventType
+from app.domain.ledger.model.financial_event import MAX_SHOPPING_LIST_MOVEMENTS, AccountTransferFeeSide, FinancialEvent, FinancialEventDescription, FinancialEventType
 from app.domain.ledger.model.financial_event_filter import FinancialEventFilter
 from app.domain.ledger.model.financial_movement import FinancialMovement, FinancialMovementItemName, FinancialMovementQuantity, FinancialMovementSpecialType
 
@@ -23,6 +23,13 @@ class ShoppingListMovementInput:
 class FinancialEventFee:
     category_uuid: UUID
     value: int
+
+
+@dataclass(frozen=True, slots=True)
+class AccountTransferFee:
+    category_uuid: UUID
+    value: int
+    side: AccountTransferFeeSide = "DESTINATION"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -112,7 +119,7 @@ def create_account_transfer_financial_event(
     destination_account_uuid: UUID,
     destination_category_uuid: UUID,
     destination_value: int,
-    fee: FinancialEventFee | None,
+    fee: AccountTransferFee | None,
 ) -> FinancialEvent:
     if source_account_uuid == destination_account_uuid:
         raise InvalidFinancialEventError
@@ -129,7 +136,7 @@ def create_account_transfer_financial_event(
     if fee is not None:
         movements.append(
             _MovementInput(
-                account_uuid=destination_account_uuid,
+                account_uuid=_fee_account_uuid(fee, source_account_uuid, destination_account_uuid),
                 category_uuid=fee.category_uuid,
                 value=fee.value,
                 special_type="FEE",
@@ -292,7 +299,7 @@ def update_account_transfer_financial_event(
     destination_account_uuid: UUID,
     destination_category_uuid: UUID,
     destination_value: int,
-    fee: FinancialEventFee | None,
+    fee: AccountTransferFee | None,
 ) -> FinancialEvent:
     if source_account_uuid == destination_account_uuid:
         raise InvalidFinancialEventError
@@ -321,7 +328,7 @@ def update_account_transfer_financial_event(
             updated_movements.append(
                 unit_of_work.financial_movement_repository.create(
                     event.uuid,
-                    destination_account_uuid,
+                    _fee_account_uuid(fee, source_account_uuid, destination_account_uuid),
                     fee.category_uuid,
                     fee.value,
                     None,
@@ -330,7 +337,7 @@ def update_account_transfer_financial_event(
                 )
             )
         else:
-            updated_movements.append(_update_movement(unit_of_work, existing_fee, destination_account_uuid, fee.category_uuid, fee.value, 1, None))
+            updated_movements.append(_update_movement(unit_of_work, existing_fee, _fee_account_uuid(fee, source_account_uuid, destination_account_uuid), fee.category_uuid, fee.value, 1, None))
         updated_movements.sort(key=lambda financial_movement: financial_movement.uuid.bytes)
         updated_event = _update_event(unit_of_work, event, occurred_at, description, updated_movements)
         unit_of_work.commit()
@@ -458,6 +465,11 @@ def _transfer_movements(event: FinancialEvent) -> tuple[FinancialMovement, Finan
     if len(source_movements) != 1:
         raise InvalidFinancialEventStructureError
     fee = fee_movements[0] if fee_movements else None
-    if fee is not None and (fee.value >= 0 or fee.account_uuid != destination.account_uuid or fee.quantity != 1 or fee.item_name is not None):
+    source = source_movements[0]
+    if fee is not None and (fee.value >= 0 or fee.account_uuid not in {source.account_uuid, destination.account_uuid} or fee.quantity != 1 or fee.item_name is not None):
         raise InvalidFinancialEventStructureError
-    return source_movements[0], destination, fee
+    return source, destination, fee
+
+
+def _fee_account_uuid(fee: AccountTransferFee, source_account_uuid: UUID, destination_account_uuid: UUID) -> UUID:
+    return source_account_uuid if fee.side == "SOURCE" else destination_account_uuid

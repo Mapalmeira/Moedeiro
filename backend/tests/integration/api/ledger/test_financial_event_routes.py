@@ -10,7 +10,7 @@ from pydantic import TypeAdapter, ValidationError
 from app.api.dependencies.ledger import require_granted_ledger
 from app.api.ledger.routes.financial_event import create_ledger_financial_event, delete_ledger_financial_event, get_ledger_financial_event, list_ledger_financial_events, update_ledger_financial_event
 from app.api.registry.routes.ledger import create_owned_ledger
-from app.api.ledger.schema.financial_event import FinancialEventFeeRequest, AccountTransferFinancialEventRequest, CreateFinancialEventRequest, ShoppingListFinancialEventRequest, ShoppingListMovementRequest, SimpleFinancialEventRequest, UpdateAccountTransferFinancialEventRequest, UpdateFinancialEventRequest, UpdateShoppingListFinancialEventRequest, UpdateShoppingListMovementRequest, UpdateSimpleFinancialEventRequest
+from app.api.ledger.schema.financial_event import AccountTransferFeeRequest, FinancialEventFeeRequest, AccountTransferFinancialEventRequest, CreateFinancialEventRequest, ShoppingListFinancialEventRequest, ShoppingListMovementRequest, SimpleFinancialEventRequest, UpdateAccountTransferFinancialEventRequest, UpdateFinancialEventRequest, UpdateShoppingListFinancialEventRequest, UpdateShoppingListMovementRequest, UpdateSimpleFinancialEventRequest
 from app.api.registry.schema.ledger import CreateLedgerRequest
 from app.factory import create_app
 from app.settings import Settings
@@ -169,7 +169,7 @@ class FinancialEventRoutesTest(unittest.TestCase):
                 destination_account_uuid=self.destination.uuid,
                 destination_category_uuid=self.food.uuid,
                 destination_value=180,
-                fee=FinancialEventFeeRequest(category_uuid=self.fee.uuid, value=-5),
+                fee=AccountTransferFeeRequest(category_uuid=self.fee.uuid, value=-5),
             ),
             self.request,
             self.ledger,
@@ -182,6 +182,37 @@ class FinancialEventRoutesTest(unittest.TestCase):
             (self.destination.uuid, self.fee.uuid, -5),
         })
         self.assertEqual([movement.special_type for movement in event.movements].count("FEE"), 1)
+
+    def test_create_account_transfer_places_the_fee_on_the_requested_side(self) -> None:
+        event = create_ledger_financial_event(
+            self.ledger.uuid,
+            AccountTransferFinancialEventRequest(
+                type="ACCOUNT_TRANSFER",
+                occurred_at=30,
+                description="Exchange",
+                source_account_uuid=self.source.uuid,
+                source_category_uuid=self.transport.uuid,
+                source_value=-1000,
+                destination_account_uuid=self.destination.uuid,
+                destination_category_uuid=self.food.uuid,
+                destination_value=180,
+                fee=AccountTransferFeeRequest(category_uuid=self.fee.uuid, value=-5, side="SOURCE"),
+            ),
+            self.request,
+            self.ledger,
+        )
+
+        fee = next(movement for movement in event.movements if movement.special_type == "FEE")
+        self.assertEqual(fee.account_uuid, self.source.uuid)
+
+    def test_account_transfer_fee_request_defaults_to_the_destination_side(self) -> None:
+        fee = AccountTransferFeeRequest.model_validate({"category_uuid": str(self.fee.uuid), "value": -5})
+
+        self.assertEqual(fee.side, "DESTINATION")
+
+    def test_account_transfer_fee_request_rejects_an_unknown_side(self) -> None:
+        with self.assertRaises(ValidationError):
+            AccountTransferFeeRequest.model_validate({"category_uuid": str(self.fee.uuid), "value": -5, "side": "BOTH"})
 
     def test_create_rejects_equal_transfer_accounts_or_unknown_relations(self) -> None:
         equal_accounts = AccountTransferFinancialEventRequest(
@@ -351,7 +382,7 @@ class FinancialEventRoutesTest(unittest.TestCase):
                 destination_account_uuid=self.source.uuid,
                 destination_category_uuid=self.transport.uuid,
                 destination_value=190,
-                fee=FinancialEventFeeRequest(category_uuid=self.fee.uuid, value=-5),
+                fee=AccountTransferFeeRequest(category_uuid=self.fee.uuid, value=-5),
             ),
             self.request,
             self.ledger,

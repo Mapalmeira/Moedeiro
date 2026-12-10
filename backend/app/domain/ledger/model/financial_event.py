@@ -12,6 +12,8 @@ FinancialEventType = Literal[
     "SHOPPING_LIST",
 ]
 FinancialEventDescription = Annotated[str, Field(min_length=1, max_length=300)]
+# The account of an account transfer that pays its optional fee.
+AccountTransferFeeSide = Literal["SOURCE", "DESTINATION"]
 MAX_SHOPPING_LIST_MOVEMENTS = 300
 
 
