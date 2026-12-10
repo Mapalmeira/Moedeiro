@@ -163,7 +163,7 @@
 
 @container activity-workspace (max-width: 760px) {
   .activity-commandbar { justify-content: flex-start; }
-  .create-menu, .create-menu__trigger, .create-menu__dropdown { width: 100%; }
+  .create-menu, .create-menu__trigger, .create-menu__dropdown, .activity-commandbar__notice { width: 100%; }
   .activity-period-filter { width: 100%; --period-selector-columns: minmax(0, 1fr); }
   .activity-filter-fields { grid-template-columns: minmax(0, 1fr); }
   .activity-filter-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
