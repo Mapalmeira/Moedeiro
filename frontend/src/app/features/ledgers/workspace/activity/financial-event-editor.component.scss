@@ -48,12 +48,12 @@
   .shopping-movements { padding: var(--space-3); }
   .shopping-movements__columns { display: none; }
   .shopping-movement {
-    grid-template-columns: minmax(var(--activity-quantity-column-width), .65fr) minmax(0, 1.35fr) var(--control-height);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas:
-      "title title remove"
-      "category category category"
-      "item item item"
-      "quantity amount amount";
+      "title remove"
+      "category category"
+      "item item"
+      "quantity amount";
     align-items: end;
     gap: var(--form-gap) var(--space-3);
     padding: var(--space-3);
@@ -66,7 +66,7 @@
   .shopping-movement__item { grid-area: item; }
   .shopping-movement__quantity { grid-area: quantity; }
   .shopping-movement__amount { grid-area: amount; }
-  .shopping-movement__remove { grid-area: remove; align-self: start; margin-block-end: 0; }
+  .shopping-movement__remove { grid-area: remove; justify-self: end; align-self: start; margin-block-end: 0; }
   .shopping-movement__mobile-label { display: block; margin-bottom: var(--field-gap); }
   .shopping-movements__add, .event-fee-toggle { width: 100%; }
 }
