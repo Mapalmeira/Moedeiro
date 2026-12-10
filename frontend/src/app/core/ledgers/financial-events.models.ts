@@ -45,6 +45,13 @@ export interface FinancialEventFeePayload {
   value: number;
 }
 
+/** The transfer account that pays the fee. */
+export type AccountTransferFeeSide = 'SOURCE' | 'DESTINATION';
+
+export interface AccountTransferFeePayload extends FinancialEventFeePayload {
+  side: AccountTransferFeeSide;
+}
+
 export interface SimpleFinancialEventPayload {
   type: 'TRANSACTION';
   occurred_at: number;
@@ -83,7 +90,7 @@ export interface AccountTransferFinancialEventPayload {
   destination_account_uuid: string;
   destination_category_uuid: string;
   destination_value: number;
-  fee: FinancialEventFeePayload | null;
+  fee: AccountTransferFeePayload | null;
 }
 
 export type CreateFinancialEventPayload =

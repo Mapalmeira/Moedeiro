@@ -12,6 +12,7 @@ import { categoryPath } from '../../../../core/ledgers/ledger-category-tree';
 import { currencyAmountInput, parseCurrencyAmount } from '../../../../core/ledgers/currency-format';
 import { LedgerAccount, LedgerCurrency } from '../../../../core/ledgers/ledger-entities.models';
 import {
+  AccountTransferFeeSide,
   AccountTransferFinancialEventPayload,
   CreateFinancialEventPayload,
   FinancialEvent,
@@ -76,6 +77,7 @@ export class FinancialEventEditorComponent {
     source_amount: ['', Validators.required],
     destination_amount: [''],
     fee_enabled: [false],
+    fee_side: ['DESTINATION' as AccountTransferFeeSide],
     fee_amount: [''],
     fee_category_uuid: [''],
     movements: this.fb.array([] as ReturnType<typeof this.createMovementGroup>[]),
@@ -149,6 +151,20 @@ export class FinancialEventEditorComponent {
     const control = this.form.controls.fee_enabled;
     control.setValue(!control.value);
     control.markAsDirty();
+  }
+
+  setFeeSide(side: AccountTransferFeeSide): void {
+    const previousAccountUuid = this.transferFeeAccountUuid();
+    this.form.controls.fee_side.setValue(side);
+    this.form.controls.fee_side.markAsDirty();
+    if (this.accountCurrency(previousAccountUuid)?.uuid !== this.accountCurrency(this.transferFeeAccountUuid())?.uuid) {
+      this.form.controls.fee_amount.setValue('');
+    }
+  }
+
+  /** The account that pays the fee: the transaction account, or the transfer side chosen for the fee. */
+  feeAccountUuid(): string {
+    return this.type() === 'ACCOUNT_TRANSFER' ? this.transferFeeAccountUuid() : this.form.controls.account_uuid.value;
   }
 
   accountCurrency(accountUuid: string): LedgerCurrency | null {
@@ -302,9 +318,10 @@ export class FinancialEventEditorComponent {
 
     let fee: AccountTransferFinancialEventPayload['fee'] = null;
     if (value.fee_enabled) {
-      const feeAmount = parseCurrencyAmount(value.fee_amount, destinationCurrency.decimal_places);
+      const feeCurrency = value.fee_side === 'SOURCE' ? sourceCurrency : destinationCurrency;
+      const feeAmount = parseCurrencyAmount(value.fee_amount, feeCurrency.decimal_places);
       if (!value.fee_category_uuid || !feeAmount) return this.invalidAmount();
-      fee = { category_uuid: value.fee_category_uuid, value: -feeAmount };
+      fee = { category_uuid: value.fee_category_uuid, value: -feeAmount, side: value.fee_side };
     }
     return {
       type: 'ACCOUNT_TRANSFER', occurred_at: occurredAt, description,
@@ -329,9 +346,16 @@ export class FinancialEventEditorComponent {
       this.movements.controls.forEach(movement => movement.controls.amount.setValue(''));
     } else if (name === 'source_account_uuid') {
       this.form.patchValue({ source_amount: '' });
+      if (this.form.controls.fee_side.value === 'SOURCE') this.form.patchValue({ fee_amount: '' });
     } else {
-      this.form.patchValue({ destination_amount: '', fee_amount: '' });
+      this.form.patchValue({ destination_amount: '' });
+      if (this.form.controls.fee_side.value === 'DESTINATION') this.form.patchValue({ fee_amount: '' });
     }
+  }
+
+  private transferFeeAccountUuid(): string {
+    const value = this.form.controls;
+    return value.fee_side.value === 'SOURCE' ? value.source_account_uuid.value : value.destination_account_uuid.value;
   }
 
   private invalidAmount(): null {
@@ -356,7 +380,7 @@ export class FinancialEventEditorComponent {
       source_account_uuid: firstAccount,
       destination_account_uuid: secondAccount,
       source_amount: '', destination_amount: '',
-      fee_enabled: false, fee_amount: '', fee_category_uuid: firstCategory,
+      fee_enabled: false, fee_side: 'DESTINATION', fee_amount: '', fee_category_uuid: firstCategory,
     });
 
     if (!event) {
@@ -403,6 +427,8 @@ export class FinancialEventEditorComponent {
       if (source && destination) {
         const sourceCurrency = this.accountCurrency(source.account_uuid);
         const destinationCurrency = this.accountCurrency(destination.account_uuid);
+        const feeSide: AccountTransferFeeSide = fee?.account_uuid === source.account_uuid ? 'SOURCE' : 'DESTINATION';
+        const feeCurrency = feeSide === 'SOURCE' ? sourceCurrency : destinationCurrency;
         this.form.patchValue({
           source_account_uuid: source.account_uuid,
           destination_account_uuid: destination.account_uuid,
@@ -410,7 +436,8 @@ export class FinancialEventEditorComponent {
           source_amount: sourceCurrency ? currencyAmountInput(source.value, sourceCurrency.decimal_places) : '',
           destination_amount: destinationCurrency ? currencyAmountInput(destination.value, destinationCurrency.decimal_places) : '',
           fee_enabled: !!fee,
-          fee_amount: fee && destinationCurrency ? currencyAmountInput(fee.value, destinationCurrency.decimal_places) : '',
+          fee_side: feeSide,
+          fee_amount: fee && feeCurrency ? currencyAmountInput(fee.value, feeCurrency.decimal_places) : '',
           fee_category_uuid: fee?.category_uuid ?? firstCategory,
         });
       }

@@ -183,11 +183,24 @@
                 <span>{{ i18n.t('activity.addFee') }}</span>
               </button>
               @if (form.controls.fee_enabled.value) {
+                @if (type() === 'ACCOUNT_TRANSFER') {
+                  <div class="field">
+                    <span>{{ i18n.t('activity.feeSide') }}</span>
+                    <div class="ui-toggle-group" role="group" [attr.aria-label]="i18n.t('activity.feeSide')">
+                      <button type="button" class="ui-press-toggle" [attr.aria-pressed]="form.controls.fee_side.value === 'SOURCE'" (click)="setFeeSide('SOURCE')">
+                        {{ i18n.t('activity.feeSideSource') }}
+                      </button>
+                      <button type="button" class="ui-press-toggle" [attr.aria-pressed]="form.controls.fee_side.value === 'DESTINATION'" (click)="setFeeSide('DESTINATION')">
+                        {{ i18n.t('activity.feeSideDestination') }}
+                      </button>
+                    </div>
+                  </div>
+                }
                 <div class="two-column-fields">
                   <label class="field">
                     <span>{{ i18n.t('activity.feeAmount') }} <span class="required-mark" aria-hidden="true">*</span></span>
                     <app-currency-amount-input
-                      [currency]="accountCurrency(type() === 'ACCOUNT_TRANSFER' ? form.controls.destination_account_uuid.value : form.controls.account_uuid.value)"
+                      [currency]="accountCurrency(feeAccountUuid())"
                       [value]="form.controls.fee_amount.value" [ariaLabel]="i18n.t('activity.feeAmount')" [required]="true"
                       (valueChange)="setAmountControl('fee_amount', $event)" />
                   </label>

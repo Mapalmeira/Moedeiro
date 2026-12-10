@@ -182,4 +182,100 @@ describe('FinancialEventEditorComponent', () => {
 
     expect(component.form.getRawValue()).toEqual(expect.objectContaining({ source_amount: '25.00', destination_amount: '', fee_amount: '' }));
   });
+
+  function openTransfer(): FinancialEventEditorComponent {
+    fixture.componentRef.setInput('type', 'ACCOUNT_TRANSFER');
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  }
+
+  function feeSideSelector(): HTMLElement | null {
+    return fixture.nativeElement.querySelector('[aria-label="activity.feeSide"]');
+  }
+
+  it('shows the fee side selector for a transfer fee', () => {
+    const component = openTransfer();
+    component.toggleFee();
+    fixture.detectChanges();
+
+    expect(feeSideSelector()).not.toBeNull();
+  });
+
+  it('hides the fee side selector for a transaction fee', () => {
+    fixture.componentInstance.toggleFee();
+    fixture.detectChanges();
+
+    expect(feeSideSelector()).toBeNull();
+  });
+
+  it('charges a transfer fee to the destination by default', () => {
+    const component = openTransfer();
+    component.form.patchValue({
+      description: 'Transfer', date: '2026-09-11', time: '12:30:00', source_account_uuid: 'source', destination_account_uuid: 'destination',
+      category_uuid: 'child', source_amount: '25.00', fee_enabled: true, fee_amount: '1.00', fee_category_uuid: 'root',
+    });
+
+    component.save();
+
+    expect(events.create).toHaveBeenCalledWith('ledger', expect.objectContaining({
+      fee: { category_uuid: 'root', value: -100, side: 'DESTINATION' },
+    }));
+  });
+
+  it('builds a source fee in the source account currency', () => {
+    const component = openTransfer();
+    component.form.patchValue({
+      description: 'Transfer', date: '2026-09-11', time: '12:30:00', source_account_uuid: 'foreign', destination_account_uuid: 'source',
+      category_uuid: 'child', source_amount: '1000', destination_amount: '35.00', fee_enabled: true, fee_side: 'SOURCE', fee_amount: '350', fee_category_uuid: 'root',
+    });
+
+    component.save();
+
+    expect(events.create).toHaveBeenCalledWith('ledger', expect.objectContaining({
+      fee: { category_uuid: 'root', value: -350, side: 'SOURCE' },
+    }));
+  });
+
+  it('loads the fee side of a saved transfer from the fee account', () => {
+    const existing: FinancialEvent = {
+      uuid: 'transfer-with-source-fee', occurred_at: 1_700_000_000, description: 'Old', type: 'ACCOUNT_TRANSFER',
+      movements: [
+        { uuid: 'out', account_uuid: 'foreign', category_uuid: 'child', value: -1000, quantity: 1, item_name: null, special_type: null },
+        { uuid: 'in', account_uuid: 'source', category_uuid: 'child', value: 3500, quantity: 1, item_name: null, special_type: null },
+        { uuid: 'fee', account_uuid: 'foreign', category_uuid: 'root', value: -350, quantity: 1, item_name: null, special_type: 'FEE' },
+      ],
+    };
+    fixture.componentRef.setInput('type', 'ACCOUNT_TRANSFER');
+    fixture.componentRef.setInput('event', existing);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.form.getRawValue()).toEqual(expect.objectContaining({ fee_side: 'SOURCE', fee_amount: '350' }));
+  });
+
+  it('clears the fee amount when the fee side changes currency', () => {
+    const component = openTransfer();
+    component.form.patchValue({ source_account_uuid: 'foreign', destination_account_uuid: 'source', fee_amount: '3.50' });
+
+    component.setFeeSide('SOURCE');
+
+    expect(component.form.controls.fee_amount.value).toBe('');
+  });
+
+  it('keeps the fee amount when both sides share a currency', () => {
+    const component = openTransfer();
+    component.form.patchValue({ source_account_uuid: 'source', destination_account_uuid: 'destination', fee_amount: '3.50' });
+
+    component.setFeeSide('SOURCE');
+
+    expect(component.form.controls.fee_amount.value).toBe('3.50');
+  });
+
+  it('clears a source fee when the source currency changes', () => {
+    const component = openTransfer();
+    component.form.patchValue({ source_account_uuid: 'source', destination_account_uuid: 'destination', fee_side: 'SOURCE', fee_amount: '1.00' });
+
+    component.setControlValue('source_account_uuid', 'foreign');
+
+    expect(component.form.controls.fee_amount.value).toBe('');
+  });
 });
