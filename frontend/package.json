@@ -29,11 +29,11 @@
     "@angular/build": "22.3.1",
     "@angular/cli": "22.3.1",
     "@angular/compiler-cli": "22.3.3",
-    "@vitest/coverage-v8": "4.1.12",
+    "@vitest/coverage-v8": "5.1.2",
     "typescript": "6.0.3",
     "@types/qrcode": "1.5.6",
-    "vitest": "^4.1.12",
-    "jsdom": "^30.0.1"
+    "vitest": "^5.1.2",
+    "jsdom": "^31.1.0"
   },
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
